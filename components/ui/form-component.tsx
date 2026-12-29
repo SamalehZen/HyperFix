@@ -1568,7 +1568,7 @@ const FormComponent: React.FC<FormComponentProps> = ({
           setSelectedModel(compatibleModel.value);
         } else {
           console.warn('No PDF-compatible model found');
-          sileo.error({ title: 'PDFs are only supported by Gemini and Claude models', description: 'Please switch model or remove PDFs', icon: <FileText size={14} /> });
+          sileo.error({ title: 'PDFs are only supported by vision models', description: 'Please switch model or remove PDFs', icon: <FileText size={14} /> });
 
           if (imageFiles.length === 0) {
             event.target.value = '';
@@ -1803,7 +1803,7 @@ const FormComponent: React.FC<FormComponentProps> = ({
           sileo.info({ title: `Switching to ${compatibleModel.label} to support PDF files`, description: 'Model changed automatically', icon: <FileText size={14} /> });
         } else {
           console.warn('No PDF-compatible model found');
-          sileo.error({ title: 'PDFs are only supported by Gemini and Claude models', description: 'Please switch model or remove PDFs', icon: <FileText size={14} /> });
+          sileo.error({ title: 'PDFs are only supported by vision models', description: 'Please switch model or remove PDFs', icon: <FileText size={14} /> });
           if (imageFiles.length === 0) return;
         }
       }

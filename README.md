@@ -250,6 +250,41 @@ Notes:
 - `GOOGLE_GENERATIVE_AI_API_KEY` (AI Studio) is now optional and only used as
   a deprecated fallback for local development; production should use Vertex.
 
+### DeepSeek / PDF-to-images vision configuration
+
+The PDF-to-Excel agent can use a real DeepSeek/OpenAI-compatible vision model.
+DeepSeek ids (`hyper-deepseek-chat`, `hyper-deepseek-chat-think`, `hyper-deepseek-r1`,
+`hyper-deepseek-vision`) now route to a real OpenAI-compatible provider instead of
+the Gemini fallback.
+
+```bash
+DEEPSEEK_API_KEY=...
+# Official DeepSeek: https://api.deepseek.com/v1
+# TokenHarbor / OpenRouter: use the matching /v1 base URL
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_REASONING_MODEL=deepseek-reasoner
+# Vision-capable model used by "DeepSeek Vision (TokenHarbor)"
+DEEPSEEK_VISION_MODEL=deepseek-v4.1-flash:free
+```
+
+For `pdfExcel` requests (and the `hyper-deepseek-vision` model), PDF attachments are
+downloaded server-side, converted page by page to PNG with `pdftoppm`, then sent as
+images to the vision model. Install Poppler (`pdftoppm`) on the host; the Docker
+runtime image already includes `poppler-utils`. Optional limits:
+
+```bash
+PDF_TO_IMAGES_MAX_PAGES=10
+PDF_TO_IMAGES_MAX_TOTAL_PAGES=20
+PDF_TO_IMAGES_DPI=150
+# Optional allowlist for attachment hosts (comma-separated)
+PDF_ALLOWED_HOSTS=your-blob-host.example.com
+```
+
+If `pdftoppm` is unavailable, PDF conversion falls back to the original PDF part only
+for models that natively support PDF input (Gemini); vision-only DeepSeek models return
+a clear conversion error.
+
 # License
 
 This project is licensed under the AGPLv3 License - see the [LICENSE](LICENSE) file for details.

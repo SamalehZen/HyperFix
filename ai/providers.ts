@@ -2,6 +2,7 @@ import 'server-only';
 import { customProvider } from 'ai';
 import { createVertex } from '@ai-sdk/google-vertex';
 import { google, createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
 // Reuse the LanguageModelV2 shape exported indirectly via `google` so we don't
 // need to add `@ai-sdk/provider` as a direct dependency just for the type.
@@ -179,8 +180,70 @@ const lazyHyperModel: HyperLanguageModel = {
     runWithModelFallback((model) => model.doStream(options)),
 };
 
-// Single Google provider for all hyper-* model ids expected by the UI.
-// We keep all original model ids/labels for UI parity, but route everything to Gemini Flash.
+type DeepSeekModelKind = 'chat' | 'reasoning' | 'vision';
+
+let cachedDeepSeekProvider: ReturnType<typeof createOpenAICompatible> | null = null;
+
+function getDeepSeekProvider() {
+  if (cachedDeepSeekProvider) return cachedDeepSeekProvider;
+  const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error(
+      'DeepSeek provider is not configured. Set DEEPSEEK_API_KEY (and optionally DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, DEEPSEEK_REASONING_MODEL, DEEPSEEK_VISION_MODEL).',
+    );
+  }
+  const baseURL = process.env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com/v1';
+  cachedDeepSeekProvider = createOpenAICompatible({
+    name: 'deepseek',
+    baseURL,
+    apiKey,
+  });
+  return cachedDeepSeekProvider;
+}
+
+function getDeepSeekModelId(kind: DeepSeekModelKind): string {
+  const defaultModel = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
+  if (kind === 'reasoning') {
+    return process.env.DEEPSEEK_REASONING_MODEL?.trim() || process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-reasoner';
+  }
+  if (kind === 'vision') {
+    return process.env.DEEPSEEK_VISION_MODEL?.trim() || defaultModel;
+  }
+  return defaultModel;
+}
+
+function createLazyDeepSeekModel(kind: DeepSeekModelKind): HyperLanguageModel {
+  let model: HyperLanguageModel | null = null;
+  const resolveModel = () => {
+    if (!model) {
+      model = getDeepSeekProvider().languageModel(getDeepSeekModelId(kind)) as unknown as HyperLanguageModel;
+    }
+    return model;
+  };
+  return {
+    specificationVersion: 'v2',
+    get provider() {
+      return resolveModel().provider;
+    },
+    get modelId() {
+      return resolveModel().modelId;
+    },
+    get supportedUrls() {
+      return resolveModel().supportedUrls;
+    },
+    doGenerate: async (options: Parameters<HyperLanguageModel['doGenerate']>[0]) =>
+      resolveModel().doGenerate(options),
+    doStream: async (options: Parameters<HyperLanguageModel['doStream']>[0]) =>
+      resolveModel().doStream(options),
+  };
+}
+
+const lazyDeepSeekChatModel = createLazyDeepSeekModel('chat');
+const lazyDeepSeekReasoningModel = createLazyDeepSeekModel('reasoning');
+const lazyDeepSeekVisionModel = createLazyDeepSeekModel('vision');
+
+// Google Gemini remains the default provider for the existing hyper-* ids.
+// DeepSeek ids are wired to a real OpenAI-compatible DeepSeek/TokenHarbor endpoint.
 export const hyper = customProvider({
   languageModels: {
     'hyper-default': lazyHyperModel,
@@ -200,9 +263,10 @@ export const hyper = customProvider({
     'hyper-qwen-32b': lazyHyperModel,
     'hyper-gpt-oss-20': lazyHyperModel,
     'hyper-gpt-oss-120': lazyHyperModel,
-    'hyper-deepseek-chat': lazyHyperModel,
-    'hyper-deepseek-chat-think': lazyHyperModel,
-    'hyper-deepseek-r1': lazyHyperModel,
+    'hyper-deepseek-chat': lazyDeepSeekChatModel,
+    'hyper-deepseek-chat-think': lazyDeepSeekReasoningModel,
+    'hyper-deepseek-r1': lazyDeepSeekReasoningModel,
+    'hyper-deepseek-vision': lazyDeepSeekVisionModel,
     'hyper-qwen-coder': lazyHyperModel,
     'hyper-qwen-3-next': lazyHyperModel,
     'hyper-qwen-3-next-think': lazyHyperModel,

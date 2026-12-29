@@ -39,6 +39,7 @@ import { CustomInstructions } from '@/lib/db/schema';
 import { v7 as uuidv7 } from 'uuid';
 import { geolocation } from '@vercel/functions';
 import { createStreamResponse } from '@/lib/streaming-heartbeat';
+import { expandPdfPartsInMessages, hasPdfAttachments } from '@/lib/pdf-to-images';
 
 
 import { GroqProviderOptions } from '@ai-sdk/groq';
@@ -50,6 +51,9 @@ import { getCachedCustomInstructionsByUserId } from '@/lib/user-data-server';
 import { type GoogleLanguageModelOptions } from '@ai-sdk/google';
 
 import { CohereChatModelOptions } from '@ai-sdk/cohere';
+
+export const runtime = 'nodejs';
+export const maxDuration = 120;
 
 let globalStreamContext: ResumableStreamContext | null = null;
 
@@ -249,9 +253,22 @@ export async function POST(req: Request) {
       const streamStartTime = Date.now();
       const shouldIncludeThinking = resolvedModel === 'hyper-default' || hasReasoningSupport(resolvedModel);
 
+      let modelMessages = messages;
+      const pdfToImagesEnabled = group === 'pdfExcel' || resolvedModel === 'hyper-deepseek-vision';
+      if (pdfToImagesEnabled && hasPdfAttachments(messages)) {
+        const converted = await expandPdfPartsInMessages(messages, {
+          fallbackToOriginal:
+            resolvedModel !== 'hyper-deepseek-vision' && Boolean(getModelConfig(resolvedModel)?.pdf),
+        });
+        modelMessages = converted.messages;
+        console.log(
+          `[pdf-to-images] ${converted.convertedPdfs} PDF(s), ${converted.totalPages} page(s) converties en images`,
+        );
+      }
+
       const result = streamText({
         model: hyper.languageModel(resolvedModel),
-        messages: convertToModelMessages(messages),
+        messages: convertToModelMessages(modelMessages),
         ...getModelParameters(resolvedModel),
         stopWhen: stepCountIs(5),
         onAbort: ({ steps }) => {

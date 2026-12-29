@@ -39,6 +39,9 @@ WORKDIR /app
 # Set production environment
 ENV NODE_ENV=production
 
+# PDF -> images conversion used by the PDF-to-Excel vision pipeline
+RUN apk add --no-cache poppler-utils
+
 # Create a non-root user for security
 RUN addgroup -g 1001 -S nodejs
 RUN adduser -S nextjs -u 1001

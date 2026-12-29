@@ -20,6 +20,20 @@ export const serverEnv = createEnv({
     // during the Vertex migration; remove once all environments are on Vertex.
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
 
+    // DeepSeek / OpenAI-compatible vision endpoint (TokenHarbor, OpenRouter, etc.).
+    DEEPSEEK_API_KEY: z.string().optional(),
+    DEEPSEEK_BASE_URL: z.string().optional(),
+    DEEPSEEK_MODEL: z.string().optional(),
+    DEEPSEEK_REASONING_MODEL: z.string().optional(),
+    DEEPSEEK_VISION_MODEL: z.string().optional(),
+
+    // PDF -> PNG conversion for vision models without native PDF support.
+    PDF_TO_IMAGES_COMMAND: z.string().optional(),
+    PDF_TO_IMAGES_DPI: z.string().optional(),
+    PDF_TO_IMAGES_MAX_PAGES: z.string().optional(),
+    PDF_TO_IMAGES_MAX_TOTAL_PAGES: z.string().optional(),
+    PDF_ALLOWED_HOSTS: z.string().optional(),
+
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().min(1),
     BLOB_READ_WRITE_TOKEN: z.string().min(1),
