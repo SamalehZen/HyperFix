@@ -48,18 +48,6 @@ const nextConfig: NextConfig = {
     },
   },
   serverExternalPackages: ['@aws-sdk/client-s3', 'prettier', 'pdf-to-img', 'pdfjs-dist', '@napi-rs/canvas'],
-  outputFileTracingIncludes: {
-    '/api/search': [
-      './node_modules/pdf-to-img/**/*',
-      './node_modules/pdfjs-dist/**/*',
-      './node_modules/@napi-rs/canvas/**/*',
-      './node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
-      './node_modules/.pnpm/pdf-to-img@*/node_modules/pdf-to-img/**/*',
-      './node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/**/*',
-      './node_modules/.pnpm/@napi-rs+canvas@*/node_modules/@napi-rs/canvas/**/*',
-      './node_modules/.pnpm/@napi-rs+canvas-linux-x64-gnu@*/node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
-    ],
-  },
   transpilePackages: ['geist', '@daytonaio/sdk', 'shiki', 'resumable-stream', '@t3-oss/env-nextjs', '@t3-oss/env-core'],
   output: 'standalone',
   devIndicators: false,

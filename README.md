@@ -273,9 +273,11 @@ For `pdfExcel` requests (and the `hyper-deepseek-vision` model), PDF attachments
 downloaded server-side, converted page by page to PNG with `pdftoppm`, then sent as
 images to the vision model. If `pdftoppm` is unavailable (for example on Vercel), the
 pipeline automatically falls back to the pure Node.js `pdf-to-img` / `pdfjs-dist`
-renderer (requires Node.js 22.x; native canvas files are traced for the `/api/search`
-route). Install Poppler (`pdftoppm`) on self-hosted hosts for best performance; the
-Docker runtime image already includes `poppler-utils`. Optional limits:
+renderer (requires Node.js 22.x). If native canvas rendering is unavailable on the
+serverless runtime, text-based PDFs fall back to `pdfjs-dist` text extraction; scanned
+PDFs require `pdftoppm` or a runtime with the canvas binary. Install Poppler
+(`pdftoppm`) on self-hosted hosts for best performance; the Docker runtime image already
+includes `poppler-utils`. Optional limits:
 
 ```bash
 PDF_TO_IMAGES_MAX_PAGES=10

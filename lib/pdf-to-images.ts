@@ -21,9 +21,16 @@ export type PdfImageFilePart = {
   url: string;
 };
 
+export type PdfTextPart = {
+  type: 'text';
+  text: string;
+};
+
+export type PdfContentPart = PdfImageFilePart | PdfTextPart;
+
 type CachedPdfImages = {
   expiresAt: number;
-  parts: PdfImageFilePart[];
+  parts: PdfContentPart[];
 };
 
 const pdfImageCache = new Map<string, CachedPdfImages>();
@@ -106,11 +113,52 @@ function pageNumber(filename: string): number {
   return match ? Number.parseInt(match[1]!, 10) : 0;
 }
 
-function cachePdfParts(cacheKey: string, parts: PdfImageFilePart[], now: number) {
+function cachePdfParts(cacheKey: string, parts: PdfContentPart[], now: number) {
   pdfImageCache.set(cacheKey, { expiresAt: now + CACHE_TTL_MS, parts });
   if (pdfImageCache.size > CACHE_MAX_ENTRIES) {
     const oldest = pdfImageCache.keys().next().value;
     if (oldest) pdfImageCache.delete(oldest);
+  }
+}
+
+async function extractPdfTextWithJs(
+  bytes: Buffer,
+  originalName: string,
+  maxPages: number,
+): Promise<{ text: string; pageCount: number }> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(bytes),
+    useSystemFonts: true,
+    disableFontFace: true,
+  });
+  const document = await task.promise;
+  try {
+    const pageCount = Math.min(document.numPages, maxPages);
+    const pages: string[] = [];
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const lines: string[] = [];
+      let current = '';
+      for (const item of content.items as Array<Record<string, any>>) {
+        if (typeof item.str !== 'string') continue;
+        current += item.str;
+        if (item.hasEOL) {
+          lines.push(current.trimEnd());
+          current = '';
+        }
+      }
+      if (current.trim()) lines.push(current.trimEnd());
+      pages.push(`--- Page ${pageNumber} ---\n${lines.join('\n').trim()}`);
+      page.cleanup?.();
+    }
+    const text = pages.join('\n\n').trim();
+    const body = text.replace(/--- Page \d+ ---/g, '').trim();
+    if (!body) throw new Error('aucun texte extractible (PDF probablement scanné)');
+    return { text: `[PDF « ${originalName} » : ${pageCount} page(s) extraites en texte par pdfjs.]\n\n${text}`, pageCount };
+  } finally {
+    await task.destroy().catch(() => {});
   }
 }
 
@@ -147,7 +195,7 @@ export async function pdfUrlToImageParts(
   url: string,
   originalName: string,
   options?: { maxPages?: number; dpi?: number; command?: string },
-): Promise<PdfImageFilePart[]> {
+): Promise<PdfContentPart[]> {
   const defaults = getPdfImageOptions();
   const maxPages = options?.maxPages ?? defaults.maxPagesPerPdf;
   const dpi = options?.dpi ?? defaults.dpi;
@@ -179,7 +227,7 @@ export async function pdfUrlToImageParts(
       if (!files.length) throw new Error('pdftoppm n’a généré aucune image pour ce PDF.');
 
       const baseName = originalName.replace(/\.pdf$/i, '') || 'document';
-      const parts: PdfImageFilePart[] = [];
+      const parts: PdfContentPart[] = [];
       for (const file of files) {
         const page = pageNumber(file);
         const image = await readFile(join(dir, file));
@@ -204,13 +252,25 @@ export async function pdfUrlToImageParts(
     await rm(dir, { recursive: true, force: true });
   }
 
+  let renderError = 'inconnue';
   try {
     const parts = await renderPdfWithJs(bytes, originalName, maxPages, dpi);
     cachePdfParts(cacheKey, parts, now);
     return parts;
   } catch (error) {
-    const jsError = error instanceof Error ? error.message : String(error);
-    throw new Error(`Conversion PDF impossible (pdftoppm: ${pdftoppmError}; pdfjs: ${jsError})`);
+    renderError = error instanceof Error ? error.message : String(error);
+  }
+
+  try {
+    const extracted = await extractPdfTextWithJs(bytes, originalName, maxPages);
+    const parts: PdfContentPart[] = [{ type: 'text', text: extracted.text }];
+    cachePdfParts(cacheKey, parts, now);
+    return parts;
+  } catch (error) {
+    const textError = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Conversion PDF impossible (pdftoppm: ${pdftoppmError}; rendu image: ${renderError}; extraction texte: ${textError})`,
+    );
   }
 }
 
@@ -269,11 +329,14 @@ export async function expandPdfPartsInMessages<T extends { parts?: any[] }>(
           command,
         });
         convertedPdfs += 1;
-        totalPages += images.length;
-        nextParts.push({
-          type: 'text',
-          text: `[PDF « ${originalName} » : ${images.length} page(s) converties en images par pdftoppm.]`,
-        });
+        const imageCount = images.filter((part) => part.type === 'file').length;
+        totalPages += Math.max(imageCount, 1);
+        if (imageCount > 0) {
+          nextParts.push({
+            type: 'text',
+            text: `[PDF « ${originalName} » : ${imageCount} page(s) converties en images.]`,
+          });
+        }
         nextParts.push(...images);
       } catch (error) {
         if (options.fallbackToOriginal) {
