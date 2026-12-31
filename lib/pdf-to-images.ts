@@ -4,7 +4,6 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { pdf } from 'pdf-to-img';
 
 const execFileAsync = promisify(execFile);
 
@@ -122,6 +121,7 @@ async function renderPdfWithJs(
   dpi: number,
 ): Promise<PdfImageFilePart[]> {
   const scale = Math.max(1, Math.min(dpi / 72, 3));
+  const { pdf } = await import('pdf-to-img');
   const document = await pdf(bytes, { scale, format: 'png' });
   try {
     if (!document.length) throw new Error('Le PDF ne contient aucune page.');
