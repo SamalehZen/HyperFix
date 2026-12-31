@@ -144,19 +144,32 @@ function getLanguageModels(): HyperLanguageModels {
   return cachedModels;
 }
 
+let warnedDeepSeekFallback = false;
+
 async function runWithModelFallback<T>(operation: (model: HyperLanguageModel) => Promise<T>): Promise<T> {
-  const { primary, fallback } = getLanguageModels();
   try {
-    return await operation(primary);
-  } catch (error) {
-    if (!fallback) throw error;
-    if (!warnedModelFallback) {
-      console.warn(
-        `[ai/providers] ${primary.modelId} failed; retrying with fallback model ${fallback.modelId}.`,
-      );
-      warnedModelFallback = true;
+    const { primary, fallback } = getLanguageModels();
+    try {
+      return await operation(primary);
+    } catch (error) {
+      if (!fallback) throw error;
+      if (!warnedModelFallback) {
+        console.warn(
+          `[ai/providers] ${primary.modelId} failed; retrying with fallback model ${fallback.modelId}.`,
+        );
+        warnedModelFallback = true;
+      }
+      return operation(fallback);
     }
-    return operation(fallback);
+  } catch (error) {
+    if (!process.env.DEEPSEEK_API_KEY?.trim()) throw error;
+    if (!warnedDeepSeekFallback) {
+      console.warn(
+        '[ai/providers] Gemini is unavailable; falling back to the configured DeepSeek/TokenHarbor provider.',
+      );
+      warnedDeepSeekFallback = true;
+    }
+    return operation(lazyDeepSeekVisionModel);
   }
 }
 
@@ -247,13 +260,14 @@ const lazyDeepSeekVisionModel = createLazyDeepSeekModel('vision');
 export const hyper = customProvider({
   languageModels: {
     'hyper-default': lazyDeepSeekVisionModel,
-    'hyper-nano': lazyHyperModel,
-    'hyper-name': lazyHyperModel,
+    'hyper-nano': lazyDeepSeekChatModel,
+    'hyper-name': lazyDeepSeekChatModel,
     'hyper-grok-3': lazyHyperModel,
     'hyper-grok-4': lazyHyperModel,
+    'hyper-grok-4-fast': lazyDeepSeekChatModel,
     'hyper-grok-4-fast-think': lazyHyperModel,
     'hyper-code': lazyHyperModel,
-    'hyper-enhance': lazyHyperModel,
+    'hyper-enhance': lazyDeepSeekChatModel,
     'hyper-qwen-4b': lazyHyperModel,
     'hyper-qwen-4b-thinking': lazyHyperModel,
     'hyper-gpt5': lazyHyperModel,
