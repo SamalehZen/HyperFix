@@ -271,8 +271,10 @@ DEEPSEEK_VISION_MODEL=deepseek-v4.1-flash:free
 
 For `pdfExcel` requests (and the `hyper-deepseek-vision` model), PDF attachments are
 downloaded server-side, converted page by page to PNG with `pdftoppm`, then sent as
-images to the vision model. Install Poppler (`pdftoppm`) on the host; the Docker
-runtime image already includes `poppler-utils`. Optional limits:
+images to the vision model. If `pdftoppm` is unavailable (for example on Vercel), the
+pipeline automatically falls back to the pure Node.js `pdf-to-img` / `pdfjs-dist`
+renderer. Install Poppler (`pdftoppm`) on self-hosted hosts for best performance; the
+Docker runtime image already includes `poppler-utils`. Optional limits:
 
 ```bash
 PDF_TO_IMAGES_MAX_PAGES=10
@@ -282,9 +284,9 @@ PDF_TO_IMAGES_DPI=150
 PDF_ALLOWED_HOSTS=your-blob-host.example.com
 ```
 
-If `pdftoppm` is unavailable, PDF conversion falls back to the original PDF part only
-for models that natively support PDF input (Gemini); vision-only DeepSeek models return
-a clear conversion error.
+If both renderers fail, PDF conversion falls back to the original PDF part only for
+models that natively support PDF input (Gemini); vision-only DeepSeek models return a
+clear conversion error.
 
 # License
 

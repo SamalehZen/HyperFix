@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { pdf } from 'pdf-to-img';
 
 const execFileAsync = promisify(execFile);
 
@@ -106,6 +107,42 @@ function pageNumber(filename: string): number {
   return match ? Number.parseInt(match[1]!, 10) : 0;
 }
 
+function cachePdfParts(cacheKey: string, parts: PdfImageFilePart[], now: number) {
+  pdfImageCache.set(cacheKey, { expiresAt: now + CACHE_TTL_MS, parts });
+  if (pdfImageCache.size > CACHE_MAX_ENTRIES) {
+    const oldest = pdfImageCache.keys().next().value;
+    if (oldest) pdfImageCache.delete(oldest);
+  }
+}
+
+async function renderPdfWithJs(
+  bytes: Buffer,
+  originalName: string,
+  maxPages: number,
+  dpi: number,
+): Promise<PdfImageFilePart[]> {
+  const scale = Math.max(1, Math.min(dpi / 72, 3));
+  const document = await pdf(bytes, { scale, format: 'png' });
+  try {
+    if (!document.length) throw new Error('Le PDF ne contient aucune page.');
+    const count = Math.min(document.length, maxPages);
+    const baseName = originalName.replace(/\.pdf$/i, '') || 'document';
+    const parts: PdfImageFilePart[] = [];
+    for (let page = 1; page <= count; page += 1) {
+      const image = await document.getPage(page);
+      parts.push({
+        type: 'file',
+        mediaType: 'image/png',
+        filename: `${baseName}-page-${page}.png`,
+        url: `data:image/png;base64,${Buffer.from(image).toString('base64')}`,
+      });
+    }
+    return parts;
+  } finally {
+    await document.destroy().catch(() => {});
+  }
+}
+
 export async function pdfUrlToImageParts(
   url: string,
   originalName: string,
@@ -121,6 +158,7 @@ export async function pdfUrlToImageParts(
   if (cached && cached.expiresAt > now) return cached.parts;
 
   const bytes = await downloadPdfBytes(url);
+  let pdftoppmError = 'inconnue';
   const dir = await mkdtemp(join(tmpdir(), 'hyperfix-pdf-'));
   try {
     const inputPath = join(dir, 'input.pdf');
@@ -133,43 +171,46 @@ export async function pdfUrlToImageParts(
         ['-png', '-r', String(dpi), '-f', '1', '-l', String(maxPages), inputPath, outputPrefix],
         { timeout: 60_000, maxBuffer: 10 * 1024 * 1024 },
       );
+
+      const files = (await readdir(dir))
+        .filter((name) => /^page-\d+\.png$/i.test(name))
+        .sort((a, b) => pageNumber(a) - pageNumber(b));
+
+      if (!files.length) throw new Error('pdftoppm n’a généré aucune image pour ce PDF.');
+
+      const baseName = originalName.replace(/\.pdf$/i, '') || 'document';
+      const parts: PdfImageFilePart[] = [];
+      for (const file of files) {
+        const page = pageNumber(file);
+        const image = await readFile(join(dir, file));
+        parts.push({
+          type: 'file',
+          mediaType: 'image/png',
+          filename: `${baseName}-page-${page}.png`,
+          url: `data:image/png;base64,${image.toString('base64')}`,
+        });
+      }
+
+      cachePdfParts(cacheKey, parts, now);
+      return parts;
     } catch (error: any) {
       if (error?.code === 'ENOENT') {
-        throw new Error(
-          `Conversion PDF impossible : la commande « ${command} » est introuvable. Installez poppler-utils (pdftoppm) sur le serveur.`,
-        );
+        pdftoppmError = `commande « ${command} » introuvable`;
+      } else {
+        pdftoppmError = String(error?.stderr || error?.message || error).trim().slice(0, 300);
       }
-      const detail = String(error?.stderr || error?.message || error).trim().slice(0, 300);
-      throw new Error(`Conversion PDF impossible avec pdftoppm : ${detail}`);
     }
-
-    const files = (await readdir(dir))
-      .filter((name) => /^page-\d+\.png$/i.test(name))
-      .sort((a, b) => pageNumber(a) - pageNumber(b));
-
-    if (!files.length) throw new Error('pdftoppm n’a généré aucune image pour ce PDF.');
-
-    const baseName = originalName.replace(/\.pdf$/i, '') || 'document';
-    const parts: PdfImageFilePart[] = [];
-    for (const file of files) {
-      const page = pageNumber(file);
-      const image = await readFile(join(dir, file));
-      parts.push({
-        type: 'file',
-        mediaType: 'image/png',
-        filename: `${baseName}-page-${page}.png`,
-        url: `data:image/png;base64,${image.toString('base64')}`,
-      });
-    }
-
-    pdfImageCache.set(cacheKey, { expiresAt: now + CACHE_TTL_MS, parts });
-    if (pdfImageCache.size > CACHE_MAX_ENTRIES) {
-      const oldest = pdfImageCache.keys().next().value;
-      if (oldest) pdfImageCache.delete(oldest);
-    }
-    return parts;
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+
+  try {
+    const parts = await renderPdfWithJs(bytes, originalName, maxPages, dpi);
+    cachePdfParts(cacheKey, parts, now);
+    return parts;
+  } catch (error) {
+    const jsError = error instanceof Error ? error.message : String(error);
+    throw new Error(`Conversion PDF impossible (pdftoppm: ${pdftoppmError}; pdfjs: ${jsError})`);
   }
 }
 

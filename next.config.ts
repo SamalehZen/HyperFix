@@ -47,7 +47,7 @@ const nextConfig: NextConfig = {
       static: 30,
     },
   },
-  serverExternalPackages: ['@aws-sdk/client-s3', 'prettier'],
+  serverExternalPackages: ['@aws-sdk/client-s3', 'prettier', 'pdf-to-img', 'pdfjs-dist', '@napi-rs/canvas'],
   transpilePackages: ['geist', '@daytonaio/sdk', 'shiki', 'resumable-stream', '@t3-oss/env-nextjs', '@t3-oss/env-core'],
   output: 'standalone',
   devIndicators: false,

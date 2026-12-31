@@ -395,8 +395,12 @@ export async function POST(req: Request) {
       );
     },
     onError(error) {
+      console.error('[search] stream error:', error);
       if (error instanceof Error && error.message.includes('Rate Limit')) {
         return 'Oops, you have reached the rate limit! Please try again later.';
+      }
+      if (error instanceof Error && error.message.startsWith('Conversion PDF')) {
+        return error.message;
       }
       return 'Oops, an error occurred!';
     },
