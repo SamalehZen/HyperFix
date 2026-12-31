@@ -242,11 +242,11 @@ const lazyDeepSeekChatModel = createLazyDeepSeekModel('chat');
 const lazyDeepSeekReasoningModel = createLazyDeepSeekModel('reasoning');
 const lazyDeepSeekVisionModel = createLazyDeepSeekModel('vision');
 
-// Google Gemini remains the default provider for the existing hyper-* ids.
-// DeepSeek ids are wired to a real OpenAI-compatible DeepSeek/TokenHarbor endpoint.
+// Google Gemini remains the provider for the legacy hyper-* ids.
+// The default model and DeepSeek ids are wired to the DeepSeek/TokenHarbor endpoint.
 export const hyper = customProvider({
   languageModels: {
-    'hyper-default': lazyHyperModel,
+    'hyper-default': lazyDeepSeekVisionModel,
     'hyper-nano': lazyHyperModel,
     'hyper-name': lazyHyperModel,
     'hyper-grok-3': lazyHyperModel,

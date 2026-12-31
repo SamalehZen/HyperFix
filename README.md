@@ -252,6 +252,7 @@ Notes:
 
 ### DeepSeek / PDF-to-images vision configuration
 
+The default model (`hyper-default`) now uses DeepSeek Vision via TokenHarbor.
 The PDF-to-Excel agent can use a real DeepSeek/OpenAI-compatible vision model.
 DeepSeek ids (`hyper-deepseek-chat`, `hyper-deepseek-chat-think`, `hyper-deepseek-r1`,
 `hyper-deepseek-vision`) now route to a real OpenAI-compatible provider instead of

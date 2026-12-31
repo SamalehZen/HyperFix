@@ -254,11 +254,13 @@ export async function POST(req: Request) {
       const shouldIncludeThinking = resolvedModel === 'hyper-default' || hasReasoningSupport(resolvedModel);
 
       let modelMessages = messages;
-      const pdfToImagesEnabled = group === 'pdfExcel' || resolvedModel === 'hyper-deepseek-vision';
+      const usesDeepSeekVisionModel =
+        resolvedModel === 'hyper-default' || resolvedModel === 'hyper-deepseek-vision';
+      const pdfToImagesEnabled = group === 'pdfExcel' || usesDeepSeekVisionModel;
       if (pdfToImagesEnabled && hasPdfAttachments(messages)) {
         const converted = await expandPdfPartsInMessages(messages, {
           fallbackToOriginal:
-            resolvedModel !== 'hyper-deepseek-vision' && Boolean(getModelConfig(resolvedModel)?.pdf),
+            !usesDeepSeekVisionModel && Boolean(getModelConfig(resolvedModel)?.pdf),
         });
         modelMessages = converted.messages;
         console.log(
