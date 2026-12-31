@@ -1561,7 +1561,9 @@ const FormComponent: React.FC<FormComponentProps> = ({
       if (pdfFiles.length > 0 && (!currentModelData || !currentModelData.pdf)) {
         console.log('PDFs detected, switching to compatible model');
 
-        const compatibleModel = models.find((m) => m.pdf && m.vision);
+        const compatibleModel =
+          models.find((m) => m.value === 'hyper-default') ||
+          models.find((m) => m.pdf && m.vision);
 
         if (compatibleModel) {
           console.log('Switching to compatible model:', compatibleModel.value);
@@ -1701,7 +1703,11 @@ const FormComponent: React.FC<FormComponentProps> = ({
   }, []);
 
   const getFirstVisionModel = useCallback(() => {
-    return models.find((model) => model.vision)?.value || selectedModel;
+    return (
+      models.find((model) => model.value === 'hyper-default')?.value ||
+      models.find((model) => model.vision)?.value ||
+      selectedModel
+    );
   }, [selectedModel]);
 
   const handleDrop = useCallback(
@@ -1795,7 +1801,9 @@ const FormComponent: React.FC<FormComponentProps> = ({
       if (pdfFiles.length > 0 && (!currentModelData || !currentModelData.pdf)) {
         console.log('PDFs detected, switching to compatible model');
 
-        const compatibleModel = models.find((m) => m.pdf && m.vision);
+        const compatibleModel =
+          models.find((m) => m.value === 'hyper-default') ||
+          models.find((m) => m.pdf && m.vision);
 
         if (compatibleModel) {
           console.log('Switching to compatible model:', compatibleModel.value);
@@ -1861,7 +1869,9 @@ const FormComponent: React.FC<FormComponentProps> = ({
         let visionModel: string;
 
         if (pdfFiles.length > 0) {
-          const pdfCompatibleModel = models.find((m) => m.vision && m.pdf);
+          const pdfCompatibleModel =
+            models.find((m) => m.value === 'hyper-default') ||
+            models.find((m) => m.vision && m.pdf);
           if (pdfCompatibleModel) {
             visionModel = pdfCompatibleModel.value;
           } else {
