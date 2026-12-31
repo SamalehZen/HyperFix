@@ -121,44 +121,39 @@ function cachePdfParts(cacheKey: string, parts: PdfContentPart[], now: number) {
   }
 }
 
+async function destroyPdfDocument(document: any) {
+  try {
+    await document?.loadingTask?.destroy?.();
+  } catch {
+    /* ignore cleanup errors */
+  }
+}
+
 async function extractPdfTextWithJs(
   bytes: Buffer,
   originalName: string,
   maxPages: number,
 ): Promise<{ text: string; pageCount: number }> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const task = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
-    useSystemFonts: true,
-    disableFontFace: true,
-  });
-  const document = await task.promise;
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const document = await getDocumentProxy(new Uint8Array(bytes));
   try {
+    if (!document.numPages) throw new Error('Le PDF ne contient aucune page.');
     const pageCount = Math.min(document.numPages, maxPages);
-    const pages: string[] = [];
-    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
-      const page = await document.getPage(pageNumber);
-      const content = await page.getTextContent();
-      const lines: string[] = [];
-      let current = '';
-      for (const item of content.items as Array<Record<string, any>>) {
-        if (typeof item.str !== 'string') continue;
-        current += item.str;
-        if (item.hasEOL) {
-          lines.push(current.trimEnd());
-          current = '';
-        }
-      }
-      if (current.trim()) lines.push(current.trimEnd());
-      pages.push(`--- Page ${pageNumber} ---\n${lines.join('\n').trim()}`);
-      page.cleanup?.();
-    }
-    const text = pages.join('\n\n').trim();
-    const body = text.replace(/--- Page \d+ ---/g, '').trim();
+    const pages = Array.from({ length: pageCount }, (_, index) => index + 1);
+    const { text } = await extractText(document, { mergePages: false, pages });
+    const pageTexts = Array.isArray(text) ? text : [text];
+    const formatted = pageTexts
+      .map((pageText, index) => `--- Page ${pages[index]} ---\n${String(pageText).trim()}`)
+      .join('\n\n')
+      .trim();
+    const body = formatted.replace(/--- Page \d+ ---/g, '').trim();
     if (!body) throw new Error('aucun texte extractible (PDF probablement scanné)');
-    return { text: `[PDF « ${originalName} » : ${pageCount} page(s) extraites en texte par pdfjs.]\n\n${text}`, pageCount };
+    return {
+      text: `[PDF « ${originalName} » : ${pageCount} page(s) extraites en texte.]\n\n${formatted}`,
+      pageCount,
+    };
   } finally {
-    await task.destroy().catch(() => {});
+    await destroyPdfDocument(document);
   }
 }
 
@@ -168,16 +163,20 @@ async function renderPdfWithJs(
   maxPages: number,
   dpi: number,
 ): Promise<PdfImageFilePart[]> {
-  const scale = Math.max(1, Math.min(dpi / 72, 3));
-  const { pdf } = await import('pdf-to-img');
-  const document = await pdf(bytes, { scale, format: 'png' });
+  const { getDocumentProxy, renderPageAsImage } = await import('unpdf');
+  const document = await getDocumentProxy(new Uint8Array(bytes));
   try {
-    if (!document.length) throw new Error('Le PDF ne contient aucune page.');
-    const count = Math.min(document.length, maxPages);
+    if (!document.numPages) throw new Error('Le PDF ne contient aucune page.');
+    const count = Math.min(document.numPages, maxPages);
+    const scale = Math.max(1, Math.min(dpi / 72, 3));
     const baseName = originalName.replace(/\.pdf$/i, '') || 'document';
     const parts: PdfImageFilePart[] = [];
     for (let page = 1; page <= count; page += 1) {
-      const image = await document.getPage(page);
+      const image = await renderPageAsImage(document, page, {
+        canvasImport: () => import('@napi-rs/canvas'),
+        scale,
+        format: 'png',
+      });
       parts.push({
         type: 'file',
         mediaType: 'image/png',
@@ -187,7 +186,7 @@ async function renderPdfWithJs(
     }
     return parts;
   } finally {
-    await document.destroy().catch(() => {});
+    await destroyPdfDocument(document);
   }
 }
 
