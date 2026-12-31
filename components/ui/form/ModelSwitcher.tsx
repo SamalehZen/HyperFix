@@ -451,8 +451,7 @@ export const ModelSwitcher: React.FC<ModelSwitcherProps> = React.memo(
                 {rankedModels.map((model) => {
                   const requiresAuth = requiresAuthentication(model.value) && !user;
                   const requiresPro = requiresProSubscription(model.value) && !isProUser;
-                  const isComingSoon = COMING_SOON_MODELS.has(model.value);
-                  const isLocked = requiresAuth || requiresPro || isComingSoon;
+                  const isLocked = requiresAuth || requiresPro;
 
                   if (isLocked) {
                     return (
@@ -668,8 +667,7 @@ export const ModelSwitcher: React.FC<ModelSwitcherProps> = React.memo(
                 {categoryModels.map((model) => {
                   const requiresAuth = requiresAuthentication(model.value) && !user;
                   const requiresPro = requiresProSubscription(model.value) && !isProUser;
-                  const isComingSoon = COMING_SOON_MODELS.has(model.value);
-                  const isLocked = requiresAuth || requiresPro || isComingSoon;
+                  const isLocked = requiresAuth || requiresPro;
 
                   if (isLocked) {
                     return (
